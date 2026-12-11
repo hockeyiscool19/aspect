@@ -6,8 +6,11 @@ Each browser takes part of the screen for its own bars: the status bar, address 
 indicator and taskbar. The page gets what's left. Aspect works out that page area for each device × browser
 × orientation, then:
 
-- **draws the page in frames** (the viewer), so you can look at all of them side by side, and
-- **loads it in a real engine at that size** (the runner), checks the first screen and saves a screenshot.
+- **draws the page in frames** (the viewer), so you can look at all of them side by side,
+- **loads it in a real engine at that size** (the runner), checks the first screen and saves a screenshot,
+- **audits it**: finds the components that break on each screen (sticking out, overlapping, cut off,
+  squeezed) and shows them, marked, beside the live frames, and
+- **stress tests it**: the narrowest screens, 400% zoom, longer text, bigger text and right to left.
 
 It covers:
 
@@ -35,8 +38,9 @@ In the viewer:
 
 - **Browsers, Screens, Orientation and Zoom** pick what to show. The settings live in the URL hash, so you
   can share a view.
-- **Hover a frame and click the square in its corner** to expand it: full screen on a dark canvas at real
-  size, or as large as fits. ← and → step through the other frames, and Esc closes.
+- **Hover a frame for its corner buttons.** The magnifier enlarges that frame to 2× in place (it stays
+  enlarged in the link). The arrows expand it: full screen on a dark canvas at real size, or as large as
+  fits. ← and → step through the other frames, and Esc closes.
 - **Hover a page size** to see where it came from.
 
 ## Check from the command line
@@ -59,6 +63,50 @@ npm run aspect -- test http://localhost:3000/ --kinds phone --orientation both -
 Every run also checks that the page doesn't scroll sideways. With no URL, `test` checks the fixture, and
 starts the viewer's server itself if needed.
 
+## Find what breaks
+
+```bash
+npm run aspect -- audit http://localhost:3000/ --kinds phone,tablet --orientation both --open
+```
+
+`audit` loads the page on every chosen screen and records each component that breaks:
+
+| Problem | Severity |
+|---|---|
+| Page scrolls sideways | high |
+| Sticks out past the screen edge (a control / anything else) | high / medium |
+| Overlaps another control | high |
+| Cut off, or content spills out of its box | high / medium |
+| Field too narrow to type in | medium |
+| Button label wraps | low |
+| Touch target under 24 × 24 (touch screens) | low |
+| Sticky bar covers over a third of the screen | high |
+
+The same problem in the same component counts once, with every screen it happens on. It writes
+`aspect-results/audit/report.md` (for people), `report.json` (for the viewer) and a full-page screenshot per
+screen with each problem outlined and numbered. Skips what's hidden on purpose: screen-reader-only text,
+skip links parked off-screen, contents of sideways scrollers.
+
+`--open` opens the viewer on the results. The findings panel sits above the frames; each affected frame has
+a coloured ring and a problem count that opens its marked screenshot. **Enlarge these** draws a problem's
+screens at 2×, **Only screens with problems** hides the rest, and an expanded frame switches between
+**Live** and **Audit**. `--fail-on high|medium|low` exits 1 for CI.
+
+```bash
+npm run aspect -- stress http://localhost:3000/ --open
+```
+
+`stress` runs the same checks on six hard screens (a 280px phone, iPhone SE both ways, 320 × 256 for
+WCAG's 400% zoom, iPad mini, a 1366 laptop) under four variants: as is, text 40% longer (translations), text
+at 150% (larger text setting) and right to left. Results go to `aspect-results/stress/`.
+
+To see it work, audit the fixture as it was before its phone fix, then after:
+
+```bash
+npm run aspect -- audit http://localhost:5190/fixture/vault-before/ --kinds phone --orientation both --out aspect-results/before --open
+npm run aspect -- audit --kinds phone --orientation both --open
+```
+
 ## How much to trust a page size
 
 Every page size says where it came from:
@@ -79,15 +127,26 @@ For the last word, check on the real thing; SETUP.md lists how on Mac and Window
 
 ## For agents
 
-[AGENTS.md](AGENTS.md) holds the rules for coding agents; Claude Code also reads [CLAUDE.md](CLAUDE.md). The
-skill in [.claude/skills/playwright-ui-testing](.claude/skills/playwright-ui-testing/SKILL.md) teaches an
-agent to test and fix responsive UI with Aspect and Playwright.
+[AGENTS.md](AGENTS.md) holds the rules for coding agents; Claude Code also reads [CLAUDE.md](CLAUDE.md).
+Three skills in `.claude/skills/`:
+
+- [aspect-ui-audit](.claude/skills/aspect-ui-audit/SKILL.md): run the audit, check its findings, report
+  them to the user and show them in the viewer.
+- [ui-stress-test](.claude/skills/ui-stress-test/SKILL.md): run and read the stress test.
+- [playwright-ui-testing](.claude/skills/playwright-ui-testing/SKILL.md): test and fix responsive UI with
+  Aspect and Playwright.
 
 ## Layout
 
 - `src/matrix/`: devices, browsers and bar geometry, shared by the viewer and the runner.
 - `src/viewer/`: the viewer.
-- `runner/`: the Playwright config and the first-screen spec.
+- `runner/`: the Playwright config, the first-screen spec, the audit spec and its detector
+  (`detect.ts`), and the stress screens and variants.
+- `bin/report.mjs`: gathers each screen's findings into the audit or stress report.
 - `bin/aspect.mjs`: the CLI.
 - `fixture/`: static pages to test against.
 - `scripts/snapshot.mjs`: freezes a live page into a fixture.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

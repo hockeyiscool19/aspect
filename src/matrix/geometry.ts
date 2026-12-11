@@ -103,3 +103,6 @@ export function matrix(f: Filter = {}): Geometry[] {
   }
   return out;
 }
+
+/** One frame's id, the same in the viewer, the runner and the audit report: device/browser/orientation. */
+export const comboKey = (g: Pick<Geometry, "device" | "browser" | "orientation">) => `${g.device.id}/${g.browser}/${g.orientation}`;

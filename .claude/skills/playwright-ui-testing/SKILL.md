@@ -19,7 +19,10 @@ look and to check. Use plain Playwright for checks it doesn't have.
 1. **Look first.** Start the viewer with `npm run view` (http://localhost:5190), paste the page's URL and
    pick screens and browsers. Expand a frame from its corner button to see it full size. Scroll inside a
    frame to see below the first screen.
-2. **Measure, don't eyeball.** Run the matrix:
+2. **Measure, don't eyeball.** To find what breaks without knowing where to look, run
+   `npm run aspect -- audit <url> --open` (see the `aspect-ui-audit` skill), and `aspect stress` for
+   narrow screens, zoom, long text and right to left (the `ui-stress-test` skill). To check fixed rules,
+   run the matrix:
    ```bash
    npm run aspect -- test <url> --kinds phone,tablet --orientation both --visible "<key element>" --inside "button" --inside "a"
    ```

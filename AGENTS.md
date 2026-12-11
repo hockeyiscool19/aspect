@@ -14,10 +14,13 @@ draws the page in frames, and the runner loads it in a real engine at that size.
 |---|---|
 | `src/matrix/` | Devices, browsers and the geometry of their bars: the one source both the viewer and the runner read |
 | `src/viewer/` | The React and antd viewer (frames, controls, the full-screen expanded view) |
-| `runner/` | The Playwright config (one project per combination) and the first-screen spec |
-| `bin/aspect.mjs` | The CLI: `view`, `test`, `list` |
+| `runner/` | The Playwright config (one project per combination; `stress` adds one per variant), the first-screen spec, the audit spec, the detector (`detect.ts`) and the stress screens and variants (`stress.ts`) |
+| `bin/aspect.mjs` | The CLI: `view`, `test`, `list`, `audit`, `stress` |
+| `bin/report.mjs` | Gathers each screen's findings (`raw/*.json`) into `report.json` and `report.md` |
 | `fixture/` | Static pages to test against, served at `/fixture/` by the viewer's dev server (`vite.config.ts`) |
 | `scripts/snapshot.mjs` | Freezes a live page into a static fixture |
+| `.claude/skills/aspect-ui-audit/` | Run the audit, check findings, report them and show them. Read it before auditing a page |
+| `.claude/skills/ui-stress-test/` | Run and read the stress test |
 | `.claude/skills/playwright-ui-testing/` | How to test and fix responsive UI with Aspect and Playwright. Read it before any UI testing task |
 
 ## Commands
@@ -28,7 +31,10 @@ npx playwright install webkit chromium firefox
 npm run view        # viewer at http://localhost:5190
 npm run typecheck
 npm run test:self   # the fixture on every phone, both orientations
+npm run test:audit  # the audit on the fixture: must find nothing medium or worse
 npm run aspect -- test <url> [--kinds …] [--browsers …] [--orientation both] [--visible <sel>] [--inside <sel>]
+npm run aspect -- audit <url> [same filters] [--open] [--fail-on high|medium|low]
+npm run aspect -- stress <url> [--open]
 ```
 
 ## Rules
@@ -48,6 +54,10 @@ npm run aspect -- test <url> [--kinds …] [--browsers …] [--orientation both]
 5. **Browser chrome is drawn generically.** Bars are grey shapes. No browser or OS logos or brand marks.
 6. **Check before you say it works.** Run `npm run typecheck` and `npm run test:self`, and look at the
    viewer for anything visual. Report the pass and fail counts as printed.
+7. **Detector changes need both fixtures.** After changing `runner/detect.ts`, audit `fixture/vault-before/`
+   (it must still find the high-severity problems: buttons past the edge, overlapping controls, sideways
+   scrolling on upright phones) and `fixture/vault/` (`npm run test:audit` must pass). A check that floods
+   a real page with findings nobody would fix is a bug in the check.
 
 ## Style
 

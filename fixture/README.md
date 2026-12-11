@@ -29,6 +29,16 @@ or with more checks:
 node bin/aspect.mjs test --kinds phone,tablet --orientation both --visible h1 --inside button
 ```
 
+## vault-before/
+
+The same page without the five CSS rules that fixed it for phones. On upright phones its action buttons run
+off the left edge, two toolbar buttons sit on top of each other and the page scrolls sideways. Use it to see
+the audit find real problems, and to check a detector change still finds them:
+
+```bash
+node bin/aspect.mjs audit http://localhost:5190/fixture/vault-before/ --kinds phone --orientation both --out aspect-results/before --open
+```
+
 ## Adding a fixture
 
 1. Freeze the page: `node scripts/snapshot.mjs <url> fixture/<name> --root main`. `--root` picks the part

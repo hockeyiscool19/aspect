@@ -2,15 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Input, Segmented } from "antd";
 import { BROWSERS, DEVICES, KINDS, available, browserById, geometry, type BrowserId, type Geometry, type Kind, type Orientation } from "../matrix";
 import { Frame, frameBox } from "./Frame";
+import { FindingsPanel, ShotBody, ShotViewer, countsByKey, sameUrl, useReport, type Report, type Screen } from "./Findings";
 
 // The viewer: one URL, every screen. Pick any browsers (each draws its own bars and leaves its own
 // page area), which kinds of screens, and the orientation. The settings live in the URL hash, so a
-// view can be shared.
+// view can be shared. With `report=<dir>` it also shows what `aspect audit` or `aspect stress` found.
 
-type State = { url: string; browsers: BrowserId[]; kinds: Kind[]; orientation: Orientation | "both"; zoom: number };
+// big: frames drawn at twice the size. only: hide frames with no problems in the report.
+type State = { url: string; browsers: BrowserId[]; kinds: Kind[]; orientation: Orientation | "both"; zoom: number; report: string | null; big: string[]; only: boolean };
 
 // Opens on the bundled fixture (fixture/vault), served by this same server, so a fresh clone has a page to look at.
-const DEFAULT: State = { url: `${location.origin}/fixture/vault/`, browsers: ["safari"], kinds: ["phone"], orientation: "both", zoom: 1 };
+const DEFAULT: State = { url: `${location.origin}/fixture/vault/`, browsers: ["safari"], kinds: ["phone"], orientation: "both", zoom: 1, report: null, big: [], only: false };
 const BASE_SCALE: Record<Kind, number> = { phone: 0.5, tablet: 0.3, computer: 0.2 };
 
 function readHash(): State {
@@ -22,6 +24,9 @@ function readHash(): State {
       kinds: (p.get("kinds")?.split(",").filter(Boolean) as Kind[]) ?? DEFAULT.kinds,
       orientation: (p.get("orientation") as State["orientation"]) ?? DEFAULT.orientation,
       zoom: Number(p.get("zoom")) || DEFAULT.zoom,
+      report: p.get("report") || null,
+      big: p.get("big")?.split(",").filter(Boolean) ?? [],
+      only: p.get("only") === "1",
     };
   } catch {
     return DEFAULT;
@@ -33,6 +38,8 @@ const Svg = ({ d }: { d: string }) => (
 );
 const ICON = {
   expand: "M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9",
+  enlarge: "M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM13.5 13.5l-3.3-3.3M7 5v4M5 7h4",
+  shrink: "M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM13.5 13.5l-3.3-3.3M5 7h4",
   close: "M3.5 3.5l9 9M12.5 3.5l-9 9",
   open: "M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3",
   prev: "M10 3.5 5.5 8l4.5 4.5",
@@ -54,8 +61,11 @@ function useWindowSize() {
 
 /** Full-screen view of one frame on a dark canvas, like a design tool's presentation view: the device
  * centred at the largest size that fits (never above its real size), ←/→ for the other frames, Esc to close. */
-function Expanded({ list, index, src, onIndex, onClose }: { list: Geometry[]; index: number; src: string; onIndex: (i: number) => void; onClose: () => void }) {
+function Expanded({ list, index, src, onIndex, onClose, report, screens }: { list: Geometry[]; index: number; src: string; onIndex: (i: number) => void; onClose: () => void; report: Report | null; screens: Map<string, Screen> }) {
   const g = list[index];
+  const audit = screens.get(keyOf(g));
+  const [tab, setTab] = useState<"live" | "audit">("live");
+  const showAudit = tab === "audit" && audit && report;
   const { w, h } = useWindowSize();
   const close = useRef<HTMLButtonElement>(null);
   const box = frameBox(g);
@@ -83,8 +93,14 @@ function Expanded({ list, index, src, onIndex, onClose }: { list: Geometry[]; in
       <header className="ex-bar">
         <div className="ex-name">
           <b>{label(g)}</b>
-          <span>Page {g.page.width} × {g.page.height}{g.source.startsWith("estimate") ? " · est." : ""} · {Math.round(scale * 100)}%</span>
+          <span>Page {g.page.width} × {g.page.height}{g.source.startsWith("estimate") ? " · est." : ""}{showAudit ? "" : ` · ${Math.round(scale * 100)}%`}</span>
         </div>
+        {audit ? (
+          <div className="ex-tabs" role="tablist" aria-label="View">
+            <button type="button" role="tab" aria-selected={tab === "live"} onClick={() => setTab("live")}>Live</button>
+            <button type="button" role="tab" aria-selected={tab === "audit"} onClick={() => setTab("audit")}>Audit · {audit.findings.length}</button>
+          </div>
+        ) : null}
         <div className="ex-tools">
           {list.length > 1 ? (
             <>
@@ -98,9 +114,11 @@ function Expanded({ list, index, src, onIndex, onClose }: { list: Geometry[]; in
           <button type="button" className="ex-btn" ref={close} onClick={onClose} aria-label="Close" title="Close (Esc)"><Svg d={ICON.close} /></button>
         </div>
       </header>
-      <div className="ex-stage" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-        <Frame key={keyOf(g)} g={g} src={src} scale={scale} />
-      </div>
+      {showAudit ? <ShotBody report={report} s={audit} /> : (
+        <div className="ex-stage" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+          <Frame key={keyOf(g)} g={g} src={src} scale={scale} />
+        </div>
+      )}
     </div>
   );
 }
@@ -126,6 +144,13 @@ export function App() {
   const [s, setS] = useState<State>(readHash);
   const [draft, setDraft] = useState(s.url);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [shot, setShot] = useState<string | null>(null);
+  const report = useReport(s.report);
+  const forThisPage = report && report.kind === "audit" && sameUrl(report.url, s.url) ? report : null;
+  const counts = useMemo(() => countsByKey(forThisPage), [forThisPage]);
+  const screens = useMemo(() => new Map((forThisPage?.screens ?? []).filter((x) => x.variant === "normal").map((x) => [x.key, x])), [forThisPage]);
+  const hidden = (g: Geometry) => s.only && !!forThisPage && !counts.has(keyOf(g));
+  const toggleBig = (k: string) => set({ big: s.big.includes(k) ? s.big.filter((x) => x !== k) : [...s.big, k] });
   const set = (patch: Partial<State>) => setS((p) => ({ ...p, ...patch }));
 
   // A pasted or edited link (hash change) replaces the settings.
@@ -137,6 +162,9 @@ export function App() {
 
   useEffect(() => {
     const p = new URLSearchParams({ url: s.url, browsers: s.browsers.join(","), kinds: s.kinds.join(","), orientation: s.orientation, zoom: String(s.zoom) });
+    if (s.report) p.set("report", s.report);
+    if (s.big.length) p.set("big", s.big.join(","));
+    if (s.only) p.set("only", "1");
     history.replaceState(null, "", `#${p}`);
   }, [s]);
 
@@ -148,7 +176,7 @@ export function App() {
 
   // Every frame on screen, in order, so the expanded view can step through them.
   const shown = useMemo(() => sections.flatMap((sec) => sec.devices.flatMap(({ d, browsers }) =>
-    (sec.kind === "computer" ? ["portrait" as Orientation] : orientations).flatMap((o) => browsers.map((b) => geometry(d, b, o))))), [sections, s.orientation]);
+    (sec.kind === "computer" ? ["portrait" as Orientation] : orientations).flatMap((o) => browsers.map((b) => geometry(d, b, o))))).filter((g) => !hidden(g)), [sections, s.orientation, s.only, counts]);
   const exIndex = expanded ? shown.findIndex((g) => keyOf(g) === expanded) : -1;
 
   const load = () => {
@@ -181,23 +209,44 @@ export function App() {
         </div>
       </header>
 
+      {report ? (
+        <FindingsPanel report={report} url={s.url} onLoad={(u) => { setDraft(u); set({ url: u }); }} onShot={setShot}
+          onlyIssues={s.only} setOnlyIssues={(v) => set({ only: v })}
+          onEnlarge={(keys) => set({ big: [...new Set([...s.big, ...keys])], only: true })} />
+      ) : null}
       {sections.length === 0 ? <p className="empty">Pick at least one browser and one kind of screen.</p> : null}
       {sections.map((sec) => (
         <section key={sec.kind} className="sec" aria-labelledby={`h-${sec.kind}`}>
           <h2 id={`h-${sec.kind}`}>{sec.label}</h2>
           <div className="grid">
-            {sec.devices.flatMap(({ d, browsers }) => (sec.kind === "computer" ? ["portrait" as Orientation] : orientations).map((o) => (
-              <figure className="dev" key={d.id + o}>
+            {sec.devices.flatMap(({ d, browsers }) => (sec.kind === "computer" ? ["portrait" as Orientation] : orientations).map((o) => {
+              const gs = browsers.map((b) => geometry(d, b, o)).filter((g) => !hidden(g));
+              if (!gs.length) return null;
+              return (
+              <figure className={`dev${gs.some((g) => s.big.includes(keyOf(g))) ? " is-big" : ""}`} key={d.id + o}>
                 <div className="dev-frames">
-                  {browsers.map((b) => {
-                    const g = geometry(d, b, o);
+                  {gs.map((g) => {
+                    const b = g.browser;
+                    const k = keyOf(g);
+                    const big = s.big.includes(k);
+                    const c = counts.get(k);
                     return (
                       <div className="dev-one" key={b}>
-                        <div className="dev-shot">
-                          <Frame g={g} src={s.url} scale={BASE_SCALE[d.kind] * s.zoom} />
-                          <button type="button" className="dev-expand" onClick={() => setExpanded(keyOf(g))} aria-label={`Expand ${label(g)}`} title="Expand">
-                            <Svg d={ICON.expand} />
-                          </button>
+                        <div className={`dev-shot${c ? ` has-issues is-${c.worst}` : ""}`}>
+                          <Frame g={g} src={s.url} scale={BASE_SCALE[d.kind] * s.zoom * (big ? 2 : 1)} />
+                          <div className="dev-tools">
+                            <button type="button" className="dev-tool" onClick={() => toggleBig(k)} aria-pressed={big} aria-label={`${big ? "Shrink" : "Enlarge"} ${label(g)}`} title={big ? "Back to normal size" : "Enlarge (2×)"}>
+                              <Svg d={big ? ICON.shrink : ICON.enlarge} />
+                            </button>
+                            <button type="button" className="dev-tool" onClick={() => setExpanded(k)} aria-label={`Expand ${label(g)}`} title="Expand">
+                              <Svg d={ICON.expand} />
+                            </button>
+                          </div>
+                          {c ? (
+                            <button type="button" className={`dev-badge is-${c.worst}`} onClick={() => setShot(`${k}~normal`)} title="See what the audit found here">
+                              {c.n} {c.n === 1 ? "problem" : "problems"}
+                            </button>
+                          ) : null}
                         </div>
                         <p className="dev-b">{browserById(b).name}</p>
                         <p className="dev-page" title={g.source}>Page {g.page.width} × {g.page.height}{g.source.startsWith("estimate") ? " · est." : ""}</p>
@@ -210,14 +259,16 @@ export function App() {
                   <span>{o === "landscape" ? `${d.height} × ${d.width}, landscape` : `${d.width} × ${d.height}`}</span>
                 </figcaption>
               </figure>
-            )))}
+              );
+            }))}
           </div>
         </section>
       ))}
-      {exIndex >= 0 ? <Expanded list={shown} index={exIndex} src={s.url} onIndex={(i) => setExpanded(keyOf(shown[i]))} onClose={() => setExpanded(null)} /> : null}
+      {exIndex >= 0 ? <Expanded list={shown} index={exIndex} src={s.url} report={forThisPage} screens={screens} onIndex={(i) => setExpanded(keyOf(shown[i]))} onClose={() => setExpanded(null)} /> : null}
+      {shot && report ? <ShotViewer report={report} screenKey={shot} onKey={setShot} onClose={() => setShot(null)} /> : null}
       <footer className="foot">
         Page sizes come from a real measurement, a Playwright device profile, or typical bar heights (marked est.; hover a size for its source).
-        Every iPhone and iPad browser runs WebKit, so the page renders the same; only the bars differ. Run the same matrix as checks with <code>aspect test &lt;url&gt;</code>.
+        Every iPhone and iPad browser runs WebKit, so the page renders the same; only the bars differ. Run the same matrix as checks with <code>aspect test &lt;url&gt;</code>, or find what breaks with <code>aspect audit &lt;url&gt; --open</code>.
       </footer>
     </div>
   );

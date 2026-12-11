@@ -12,7 +12,10 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit -p .",
     "aspect": "node bin/aspect.mjs",
-    "test:self": "node bin/aspect.mjs test http://localhost:5190/fixture/vault/ --kinds phone --orientation both --visible h1"
+    "test:self": "node bin/aspect.mjs test http://localhost:5190/fixture/vault/ --kinds phone --orientation both --visible h1",
+    "audit": "node bin/aspect.mjs audit",
+    "stress": "node bin/aspect.mjs stress",
+    "test:audit": "node bin/aspect.mjs audit http://localhost:5190/fixture/vault/ --kinds phone,tablet --orientation both --fail-on medium"
   },
   "dependencies": {
     "antd": "^5.29.3",
@@ -27,5 +30,6 @@
     "@vitejs/plugin-react": "^5.2.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.8"
-  }
+  },
+  "license": "MIT"
 }

@@ -98,8 +98,9 @@ Start your site's dev server as usual. Then, from the `aspect` folder, look at i
 npm run view
 ```
 
-Paste your page's URL (for example `http://localhost:3000/`) in the box and press Load. Hover a frame and
-click the square in its corner to see that device full size; ← and → step through the others.
+Paste your page's URL (for example `http://localhost:3000/`) in the box and press Load. Hover a frame for
+its corner buttons: the magnifier enlarges it to 2× in place, and the arrows show that device full size
+(← and → step through the others).
 
 Or check it from the command line:
 
@@ -117,6 +118,16 @@ browser and orientation. `node bin/aspect.mjs test …` does the same without np
 | `--inside <selector>` | Every matching element, anywhere on the page, fits the screen's width. Strips that scroll sideways on purpose are allowed. |
 
 `npm run aspect -- list` prints every combination with the page size it gets.
+
+To find what breaks rather than check fixed rules, audit it, and open the results in the viewer:
+
+```bash
+npm run aspect -- audit http://localhost:3000/ --kinds phone,tablet --orientation both --open
+```
+
+`stress` does the same on the hardest screens with longer text, bigger text and right to left. Both write a
+report to `aspect-results/` (`report.md` to read, marked screenshots in `shots/`). `--open` uses `open` on
+macOS, `start` on Windows and `xdg-open` on Linux.
 
 If your page sends `X-Frame-Options: DENY` or a `frame-ancestors` rule, the viewer can't show it in frames
 (the browser refuses). `aspect test` still works, because it opens the page directly.
@@ -141,6 +152,10 @@ npm run typecheck
 
 ```bash
 npm run test:self
+```
+
+```bash
+npm run test:audit
 ```
 
 `test:self` checks the fixture on every phone, upright and sideways. It starts the viewer's server by itself
