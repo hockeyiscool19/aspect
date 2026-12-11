@@ -1,0 +1,31 @@
+{
+  "name": "aspect",
+  "version": "0.1.0",
+  "private": true,
+  "description": "See and test a web page on every screen: phones, tablets, laptops and desktops, in Safari, Chrome, Samsung Internet, Firefox and Edge, with each browser's own bars taken off the page area.",
+  "type": "module",
+  "bin": {
+    "aspect": "bin/aspect.mjs"
+  },
+  "scripts": {
+    "view": "vite --port 5190",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p .",
+    "aspect": "node bin/aspect.mjs",
+    "test:self": "node bin/aspect.mjs test http://localhost:5190/fixture/vault/ --kinds phone --orientation both --visible h1"
+  },
+  "dependencies": {
+    "antd": "^5.29.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}

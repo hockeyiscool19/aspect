@@ -1,0 +1,88 @@
+:root { --fg: #000; --muted: rgba(0,0,0,.54); --border: rgba(0,0,0,.16); --card: rgba(0,0,0,.04); --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #fff; color: var(--fg); font-family: "Inter Tight", Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+.app { padding: 0 40px 120px; }
+.top { position: sticky; top: 0; z-index: 10; background: #fff; padding: 24px 0 20px; box-shadow: 0 1px 0 var(--border); margin-bottom: 40px; }
+.top h1 { margin: 0 0 16px; font-size: 30px; line-height: 1.2; font-weight: 400; letter-spacing: -0.66px; }
+.top h1 span { color: var(--muted); }
+.url { display: flex; gap: 8px; max-width: 720px; margin-bottom: 16px; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: center; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chips-label { font-size: 14px; color: var(--muted); margin-right: 6px; }
+.chip { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 9999px; font-size: 15px; box-shadow: inset 0 0 0 1px var(--border); transition: background-color 180ms, color 180ms; }
+.chip:hover { background: var(--card); }
+.chip[aria-pressed="true"] { background: var(--fg); color: #fff; box-shadow: none; }
+.chip:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.sec { margin-bottom: 64px; }
+.sec h2 { margin: 0 0 24px; font-size: 30px; line-height: 1.2; font-weight: 400; letter-spacing: -0.66px; }
+.grid { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 48px 48px; }
+.dev { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.dev-frames { display: flex; gap: 16px; align-items: flex-end; }
+.dev-one { display: flex; flex-direction: column; gap: 6px; }
+.dev-b { margin: 4px 0 0; font-size: 14px; font-weight: 500; }
+.dev-page { margin: 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; cursor: help; }
+.dev figcaption { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; box-shadow: inset 0 1px 0 var(--border); }
+.dev figcaption b { font-weight: 400; font-size: 16px; }
+.dev figcaption span { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.empty { font-size: 18px; color: var(--muted); }
+.foot { max-width: 760px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.foot code { font-family: var(--mono); color: var(--fg); }
+
+/* Expand: a dark square in the frame's top-right corner, shown on hover (always on touch screens). */
+.dev-shot { position: relative; }
+.dev-expand { all: unset; box-sizing: border-box; position: absolute; top: 8px; right: 8px; z-index: 1; width: 28px; height: 28px; display: grid; place-items: center;
+  border-radius: 6px; background: rgba(30,30,30,.92); color: #fff; cursor: pointer; opacity: 0; transition: opacity 150ms, background-color 150ms; box-shadow: 0 1px 4px rgba(0,0,0,.24); }
+.dev-shot:hover .dev-expand, .dev-expand:focus-visible { opacity: 1; }
+.dev-expand:hover { background: #000; }
+.dev-expand:focus-visible { outline: 2px solid #0d99ff; outline-offset: 2px; }
+@media (hover: none) { .dev-expand { opacity: 1; } }
+.dev-shot:has(> .fr.is-device) .dev-expand { top: 14px; right: 14px; } /* clear the rounded bezel */
+
+/* The expanded view: full screen on a dark canvas with a thin top bar. */
+.ex { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: #1e1e1e; color: #fff; animation: ex-in 150ms ease-out; }
+@keyframes ex-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ex { animation: none; } }
+.ex-bar { flex: none; height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 8px 0 16px; background: #2c2c2c; box-shadow: 0 1px 0 rgba(255,255,255,.08); }
+.ex-name { min-width: 0; display: flex; align-items: baseline; gap: 12px; white-space: nowrap; overflow: hidden; }
+.ex-name b { font-weight: 500; font-size: 13px; }
+.ex-name span { font-size: 12px; color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.ex-tools { flex: none; display: flex; align-items: center; gap: 2px; }
+.ex-btn { all: unset; box-sizing: border-box; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; color: #fff; cursor: pointer; }
+.ex-btn:hover { background: rgba(255,255,255,.1); }
+.ex-btn:focus-visible { outline: 2px solid #0d99ff; outline-offset: -2px; }
+.ex-count { min-width: 48px; text-align: center; font-size: 12px; color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums; }
+.ex-sep { width: 1px; height: 20px; margin: 0 6px; background: rgba(255,255,255,.16); }
+.ex-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 32px; overflow: auto; }
+.ex-stage .fr.is-window { box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 24px 64px rgba(0,0,0,.5); }
+
+/* Frames */
+.fr { position: relative; flex: none; overflow: hidden; }
+.fr.is-device { background: #000; }
+.fr.is-window { background: #fff; box-shadow: 0 0 0 1px var(--border), 0 12px 40px rgba(0,0,0,.12); }
+.fr-inner { position: absolute; transform-origin: 0 0; overflow: hidden; background: #fff; display: flex; flex-direction: column; color: #000; font-family: "Inter Tight", Inter, system-ui, sans-serif; }
+.fr-page { flex: none; overflow: hidden; background: #fff; }
+.fr-page iframe { border: 0; display: block; background: #fff; }
+.fr-status { flex: none; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 28px 8px 36px; font-size: 16px; font-weight: 600; background: #fff; }
+.fr-status i, .fr-menubar i, .fr-nav, .fr-taskbar i { display: inline-flex; gap: 6px; align-items: center; }
+.fr-status b { display: block; width: 18px; height: 11px; border-radius: 3px; background: #000; }
+.fr-status b:last-child { width: 25px; border-radius: 4px; }
+.fr-menubar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 14px; font-weight: 500; background: #f2f2f2; }
+.fr-menubar b { display: block; width: 36px; height: 8px; border-radius: 4px; background: rgba(0,0,0,.35); }
+.fr-menubar b:first-child { width: 14px; height: 14px; border-radius: 4px; background: #000; }
+.fr-tabs { flex: none; display: flex; align-items: flex-end; padding: 0 12px; background: #e9e9e9; }
+.fr-tab { height: 80%; min-width: 180px; max-width: 240px; padding: 0 14px; display: flex; align-items: center; border-radius: 10px 10px 0 0; background: #f7f7f7; font-size: 13px; color: rgba(0,0,0,.75); overflow: hidden; white-space: nowrap; }
+.fr-bar { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: #f7f7f7; box-shadow: inset 0 -1px 0 rgba(0,0,0,.08); }
+.fr-bar.is-bottom { box-shadow: inset 0 1px 0 rgba(0,0,0,.08); }
+.fr-bar.is-desktop .fr-url { height: 30px; justify-content: flex-start; padding-left: 14px; font-size: 13px; }
+.fr-nav b { display: block; width: 14px; height: 14px; border-radius: 9999px; box-shadow: inset 0 0 0 2px rgba(0,0,0,.55); }
+.fr-url { flex: 1; height: 38px; border-radius: 9999px; background: rgba(0,0,0,.07); display: flex; align-items: center; justify-content: center; font-size: 15px; color: rgba(0,0,0,.75); white-space: nowrap; overflow: hidden; }
+.fr-row { flex: 1; display: flex; align-items: center; gap: 12px; height: 44px; }
+.fr-row.is-icons { justify-content: space-around; }
+.fr-row span { flex: none; width: 22px; height: 22px; border-radius: 9999px; box-shadow: inset 0 0 0 2px rgba(0,0,0,.7); }
+.fr-row.is-icons span { border-radius: 6px; }
+.fr-homebar { flex: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; background: #f7f7f7; }
+.fr-homebar span { width: 134px; height: 5px; border-radius: 9999px; background: #000; }
+.fr-taskbar { flex: none; display: flex; align-items: center; justify-content: center; background: #ececec; box-shadow: inset 0 1px 0 rgba(0,0,0,.08); }
+.fr-taskbar b { display: block; width: 22px; height: 22px; border-radius: 6px; background: rgba(0,0,0,.25); }
+.fr-taskbar b:first-child { background: #000; }
+@media (max-width: 767px) { .app { padding: 0 16px 80px; } .top h1 { font-size: 24px; } }
