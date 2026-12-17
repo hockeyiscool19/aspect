@@ -11,15 +11,19 @@ import { FindingsPanel, ShotBody, ShotViewer, countsByKey, sameUrl, useReport, t
 // big: frames drawn at twice the size. only: hide frames with no problems in the report.
 type State = { url: string; browsers: BrowserId[]; kinds: Kind[]; orientation: Orientation | "both"; zoom: number; report: string | null; big: string[]; only: boolean };
 
-// Opens on the bundled fixture (fixture/vault), served by this same server, so a fresh clone has a page to look at.
-const DEFAULT: State = { url: `${location.origin}/fixture/vault/`, browsers: ["safari"], kinds: ["phone"], orientation: "both", zoom: 1, report: null, big: [], only: false };
+// Opens on the bundled fixture (fixture/vault), served beside the viewer, so there is always a page to look at.
+// BASE_URL is / in development and the --base a build was given (such as /aspect/) when hosted under a path.
+const DEFAULT: State = { url: `${location.origin}${import.meta.env.BASE_URL}fixture/vault/`, browsers: ["safari"], kinds: ["phone"], orientation: "both", zoom: 1, report: null, big: [], only: false };
 const BASE_SCALE: Record<Kind, number> = { phone: 0.5, tablet: 0.3, computer: 0.2 };
+
+/** Only web pages go in the frames: a link must not be able to load a javascript: or data: URL. */
+const isWebUrl = (u: string | null): u is string => !!u && /^https?:\/\//i.test(u);
 
 function readHash(): State {
   try {
     const p = new URLSearchParams(location.hash.slice(1));
     return {
-      url: p.get("url") ?? DEFAULT.url,
+      url: isWebUrl(p.get("url")) ? p.get("url")! : DEFAULT.url,
       browsers: (p.get("browsers")?.split(",").filter(Boolean) as BrowserId[]) ?? DEFAULT.browsers,
       kinds: (p.get("kinds")?.split(",").filter(Boolean) as Kind[]) ?? DEFAULT.kinds,
       orientation: (p.get("orientation") as State["orientation"]) ?? DEFAULT.orientation,
@@ -182,7 +186,7 @@ export function App() {
   const load = () => {
     const v = draft.trim();
     if (!v) return;
-    set({ url: /^https?:\/\//.test(v) ? v : `https://${v}` });
+    set({ url: isWebUrl(v) ? v : `https://${v}` });
   };
 
   return (

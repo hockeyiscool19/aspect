@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { readFile, stat } from "node:fs/promises";
+import { cp, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 // The viewer lives in src/viewer; it imports the shared matrix from src/matrix.
@@ -34,8 +34,17 @@ function folder(prefix: string, dir: string, headers: Record<string, string> = {
   return { name: `aspect-folder${prefix}`, configureServer: serve, configurePreviewServer: serve };
 }
 
+/** A build carries the sample pages too, so a hosted viewer opens on one. Audit results stay local. */
+function copyFixtures(): Plugin {
+  return {
+    name: "aspect-copy-fixtures",
+    apply: "build",
+    closeBundle: () => cp(path.resolve(__dirname, "fixture"), path.resolve(__dirname, "dist/fixture"), { recursive: true, filter: (f) => !f.endsWith(".md") }),
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), folder("/fixture/", "fixture"), folder("/results/", "aspect-results", { "Cache-Control": "no-store" })],
+  plugins: [react(), folder("/fixture/", "fixture"), folder("/results/", "aspect-results", { "Cache-Control": "no-store" }), copyFixtures()],
   root: path.resolve(__dirname, "src/viewer"),
   server: { port: 5190, fs: { allow: [path.resolve(__dirname, "src")] } },
   build: { outDir: path.resolve(__dirname, "dist"), emptyOutDir: true },

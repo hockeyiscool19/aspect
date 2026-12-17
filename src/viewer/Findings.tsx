@@ -14,7 +14,7 @@ export type Report = { kind: "audit" | "stress"; url: string; at: string; screen
 
 const VARIANT: Record<string, string> = { normal: "", "long-text": "longer text", "big-text": "bigger text", rtl: "right to left" };
 export const sameUrl = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
-const shotUrl = (r: Report, shot: string) => `/results/${r.dir}/${shot}?t=${encodeURIComponent(r.at)}`;
+const shotUrl = (r: Report, shot: string) => `${import.meta.env.BASE_URL}results/${r.dir}/${shot}?t=${encodeURIComponent(r.at)}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** Load /results/<dir>/report.json; null while loading or when there is none. */
@@ -24,7 +24,7 @@ export function useReport(dir: string | null): Report | null {
     setR(null);
     if (!dir) return;
     let live = true;
-    fetch(`/results/${dir}/report.json`, { cache: "no-store" })
+    fetch(`${import.meta.env.BASE_URL}results/${dir}/report.json`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((j) => { if (live && j) setR({ ...j, dir }); }, () => {});
     return () => { live = false; };

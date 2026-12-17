@@ -43,6 +43,16 @@ In the viewer:
   fits. ← and → step through the other frames, and Esc closes.
 - **Hover a page size** to see where it came from.
 
+## Host it
+
+```bash
+npm run build -- --base /aspect/
+```
+
+This writes the viewer and the sample pages to `dist/`, ready for any static host at that path (leave `--base`
+out for the root of a site). It is live at https://eisensoftware.web.app/aspect/. A hosted viewer can only frame
+pages that allow it (no `X-Frame-Options` or `frame-ancestors` against it); audits still run on your machine.
+
 ## Check from the command line
 
 ```bash
