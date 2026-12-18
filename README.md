@@ -70,6 +70,11 @@ run Aspect on your own machine.
 npm run build -- --base /aspect/ && npm run build:server && npm run serve   # http://localhost:8080/aspect/
 ```
 
+The static viewer alone is also live at https://suikasoftware.com/aspect/. `npm run deploy:suika` builds `main`
+and publishes it there (it needs ssh access to the `fde-lite.exe.xyz` VM; see
+[scripts/deploy-suika.sh](scripts/deploy-suika.sh)). That copy has no runner, so it can only frame pages that allow
+it and audits still run on your machine.
+
 ## Check from the command line
 
 ```bash

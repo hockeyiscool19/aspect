@@ -10,6 +10,7 @@
   "scripts": {
     "view": "vite --port 5190",
     "build": "vite build",
+    "deploy:suika": "bash scripts/deploy-suika.sh",
     "typecheck": "tsc --noEmit -p .",
     "aspect": "node bin/aspect.mjs",
     "test:self": "node bin/aspect.mjs test http://localhost:5190/fixture/vault/ --kinds phone --orientation both --visible h1",
