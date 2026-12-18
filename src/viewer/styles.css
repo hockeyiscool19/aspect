@@ -148,3 +148,37 @@ html, body { margin: 0; background: #fff; color: var(--fg); font-family: "Inter 
 .fr-taskbar b { display: block; width: 22px; height: 22px; border-radius: 6px; background: rgba(0,0,0,.25); }
 .fr-taskbar b:first-child { background: #000; }
 @media (max-width: 767px) { .app { padding: 0 16px 80px; } .top { margin-inline: -16px; padding-inline: 16px; } .top h1 { font-size: 24px; } }
+
+/* Hosted: run an audit on the server, screenshot frames, before/after, suggested fixes, the measure page */
+.run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
+.run-btn { all: unset; cursor: pointer; padding: 8px 18px; border-radius: 9999px; background: var(--fg); color: #fff; font-size: 15px; }
+.run-btn:disabled { opacity: .5; cursor: default; }
+.run-btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.run-note { margin: 8px 0 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.run .run-note { margin: 0; }
+.run-note.is-error { color: #b3261e; }
+.fr-shot { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; background: #fff; }
+.fx-status { flex: none; padding: 1px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); }
+.fx-status.is-new { background: var(--fg); color: #fff; box-shadow: none; }
+.fx-status.is-fixed { background: #1e7f4f; color: #fff; box-shadow: none; }
+.fx-fixed { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.fx-fixed code { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.fx-fix { margin: 8px 0 0; font-size: 14px; }
+.fx-fix summary { cursor: pointer; width: fit-content; }
+.fx-fix pre { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: var(--card); overflow-x: auto; }
+.fx-fix code { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fx-fix p { margin: 0; color: var(--muted); }
+.ms { max-width: 560px; margin: 0 auto; padding: 24px 20px 48px; font-size: 16px; line-height: 1.5; }
+.ms h1 { margin: 0 0 8px; font-size: 28px; font-weight: 500; letter-spacing: -0.5px; }
+.ms-steps { padding-left: 20px; }
+.ms-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 12px; margin: 20px 0; }
+.ms-nums div { padding: 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--border); }
+.ms-nums dt { font-size: 13px; color: var(--muted); }
+.ms-nums dd { margin: 2px 0 0; font-size: 20px; font-variant-numeric: tabular-nums; }
+.ms-form { display: grid; gap: 12px; }
+.ms-form label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+.ms-form select { font: inherit; color: var(--fg); padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: #fff; min-height: 44px; }
+.ms-form .run-btn { justify-self: start; min-height: 24px; }
+.ms-warn { color: #b3261e; }
+.ms-ok { color: #1e7f4f; }
+.ms-foot { margin-top: 32px; font-size: 13px; color: var(--muted); }

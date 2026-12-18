@@ -1,5 +1,6 @@
 import { DEVICES, type Device, type Kind } from "./devices";
 import { BROWSERS, browserById, type BrowserId } from "./browsers";
+import MEASURED from "./measured.json" with { type: "json" };
 
 // What a browser leaves of a screen. Bars are listed top to bottom; the page is what's between.
 // Heights come from, in order of trust: a real measurement, a Playwright device profile, or the
@@ -71,14 +72,23 @@ export function geometry(d: Device, b: BrowserId, o: Orientation = "portrait"): 
   const { top, bottom } = bars(d, b, rotate ? "landscape" : "portrait");
   let source = rotate ? `${EST} (landscape)` : EST;
 
-  // A known page height wins in portrait: stretch the bottom bar to match it.
-  const known = !rotate ? d.pages?.[b as "safari" | "chrome"] : undefined;
+  // A measured page height (measured.json, from /aspect/?measure on real devices; scripts/apply-measurements.mjs)
+  // wins in either orientation; then, in portrait, a known one from devices.ts. Stretch the bottom bar to match.
+  const m = (MEASURED as Record<string, { height: number; n: number }>)[`${d.id}/${b}/${rotate ? "landscape" : "portrait"}`];
+  const known = m ? { height: m.height, source: `measured on real devices (median of ${m.n})` } : !rotate ? d.pages?.[b as "safari" | "chrome"] : undefined;
   if (known) {
     const rest = screen.height - sum(top) - known.height;
     const toolbar = bottom.find((x) => x.kind !== "home" && x.kind !== "taskbar");
     const fixed = sum(bottom.filter((x) => x !== toolbar));
     if (toolbar) toolbar.height = Math.max(0, rest - fixed);
     else if (rest > 0) bottom.unshift({ kind: "toolbar", height: rest });
+    // Bars taller than the measurement allows: the top bar next to the page gives way.
+    let over = sum(top) + sum(bottom) + known.height - screen.height;
+    for (let i = top.length - 1; over > 0 && i >= 0; i--) {
+      const cut = Math.min(over, top[i].height);
+      top[i].height -= cut;
+      over -= cut;
+    }
     source = known.source;
   }
   for (const x of bottom) x.height = Math.max(0, Math.round(x.height));

@@ -16,7 +16,9 @@
     "test:self": "node bin/aspect.mjs test http://localhost:5190/fixture/vault/ --kinds phone --orientation both --visible h1",
     "audit": "node bin/aspect.mjs audit",
     "stress": "node bin/aspect.mjs stress",
-    "test:audit": "node bin/aspect.mjs audit http://localhost:5190/fixture/vault/ --kinds phone,tablet --orientation both --fail-on medium"
+    "test:audit": "node bin/aspect.mjs audit http://localhost:5190/fixture/vault/ --kinds phone,tablet --orientation both --fail-on medium",
+    "build:server": "esbuild server/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=server/dist/main.mjs --external:@playwright/test",
+    "serve": "node server/dist/main.mjs"
   },
   "dependencies": {
     "antd": "^5.29.3",
@@ -30,7 +32,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
     "typescript": "^5.9.3",
-    "vite": "^7.3.8"
+    "vite": "^7.3.8",
+    "esbuild": "^0.28.2"
   },
   "license": "MIT"
 }
