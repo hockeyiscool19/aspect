@@ -1,0 +1,166 @@
+name: Aspect audit
+description: Audit a page on every phone, tablet and computer screen in real browser engines, and comment on the pull request with what it newly breaks.
+author: hockeyiscool19
+branding:
+  icon: smartphone
+  color: gray-dark
+
+# Usage (in the app's repository):
+#
+#   on: { pull_request: {}, push: { branches: [main] } }
+#   permissions: { contents: read, pull-requests: write, actions: read }
+#   jobs:
+#     aspect:
+#       runs-on: ubuntu-latest
+#       steps:
+#         - uses: actions/checkout@v4
+#         - run: npm ci && npm run build
+#         - uses: hockeyiscool19/aspect@main
+#           with:
+#             start: npm run preview -- --port 4173
+#             url: http://localhost:4173/
+#             kinds: phone,tablet
+#             fail-on: medium
+#
+# On main it saves the report as the baseline (artifact aspect-report). On a pull request it compares with the
+# latest baseline from the base branch, comments with what is new and what got fixed, and fails only on
+# problems the pull request introduced (with fail-on). Runs on Linux, so iPhone and iPad screens get real WebKit.
+
+inputs:
+  url:
+    description: The page to audit
+    required: true
+  start:
+    description: A command that serves the app (run in the background before the audit), e.g. npm run preview
+    required: false
+    default: ""
+  kinds:
+    description: Kinds of screen, comma-separated (phone, tablet, computer)
+    required: false
+    default: phone
+  browsers:
+    description: Browsers, comma-separated (default every browser each device has)
+    required: false
+    default: ""
+  orientation:
+    description: portrait, landscape or both
+    required: false
+    default: both
+  args:
+    description: More aspect audit options, e.g. --visible h1
+    required: false
+    default: ""
+  fail-on:
+    description: Fail on problems at least this severe (high, medium, low); on pull requests, only new ones count. Empty never fails.
+    required: false
+    default: ""
+  comment:
+    description: Comment on the pull request
+    required: false
+    default: "true"
+  github-token:
+    description: Token for the comment and for reading the baseline artifact
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  new:
+    description: Problems the pull request introduced (pull requests only)
+    value: ${{ steps.audit.outputs.new }}
+  total:
+    description: Problems found
+    value: ${{ steps.audit.outputs.total }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install Aspect and its browsers
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --no-audit --no-fund
+        npx playwright install --with-deps webkit chromium firefox
+
+    - name: Start the app
+      if: inputs.start != ''
+      shell: bash
+      env:
+        START: ${{ inputs.start }}
+        URL: ${{ inputs.url }}
+      run: |
+        nohup bash -c "$START" > "$RUNNER_TEMP/aspect-app.log" 2>&1 &
+        for i in $(seq 1 60); do curl -fsS -o /dev/null "$URL" && exit 0; sleep 2; done
+        echo "::error::$URL didn't answer within 2 minutes"; tail -50 "$RUNNER_TEMP/aspect-app.log"; exit 1
+
+    - name: Get the baseline from the base branch
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        BASE: ${{ github.event.pull_request.base.ref }}
+        WORKFLOW: ${{ github.workflow }}
+      run: |
+        id=$(gh run list -R "$GITHUB_REPOSITORY" --branch "$BASE" --workflow "$WORKFLOW" --status success -L 1 --json databaseId -q '.[0].databaseId' || true)
+        if [ -n "$id" ] && gh run download "$id" -R "$GITHUB_REPOSITORY" -n aspect-report -D "$RUNNER_TEMP/aspect-baseline"; then
+          echo "ASPECT_BASELINE=$RUNNER_TEMP/aspect-baseline" >> "$GITHUB_ENV"
+        else
+          echo "No baseline on $BASE yet: every problem counts as new. Merge once to start one."
+        fi
+
+    - name: Audit
+      id: audit
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        URL: ${{ inputs.url }}
+        KINDS: ${{ inputs.kinds }}
+        BROWSERS: ${{ inputs.browsers }}
+        ORIENTATION: ${{ inputs.orientation }}
+        ARGS: ${{ inputs.args }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        out="$RUNNER_TEMP/aspect-report"
+        set -- audit "$URL" --kinds "$KINDS" --orientation "$ORIENTATION" --out "$out"
+        [ -n "$BROWSERS" ] && set -- "$@" --browsers "$BROWSERS"
+        [ -n "${ASPECT_BASELINE:-}" ] && set -- "$@" --baseline "$ASPECT_BASELINE" --new-only
+        [ -n "$FAIL_ON" ] && set -- "$@" --fail-on "$FAIL_ON"
+        # ARGS is split on spaces on purpose: it holds options like --visible h1.
+        code=0; node bin/aspect.mjs "$@" $ARGS || code=$?
+        node -e '
+          const r = require(process.argv[1] + "/report.json");
+          const fs = require("fs");
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `total=${r.findings.length}\nnew=${r.baseline ? r.baseline.new : r.findings.length}\n`);
+        ' "$out"
+        cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Save the report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: aspect-report
+        path: ${{ runner.temp }}/aspect-report
+        retention-days: 30
+        if-no-files-found: ignore
+
+    - name: Comment on the pull request
+      if: always() && github.event_name == 'pull_request' && inputs.comment == 'true' && steps.audit.outputs.total != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        body="$RUNNER_TEMP/aspect-comment.md"
+        node "${{ github.action_path }}/bin/comment.mjs" "$RUNNER_TEMP/aspect-report/report.json" "$RUN_URL" > "$body"
+        id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate -q '.[] | select(.body | startswith("<!-- aspect -->")) | .id' | head -1)
+        if [ -n "$id" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$body" > /dev/null
+        else gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$body" > /dev/null; fi
+
+    - name: Result
+      shell: bash
+      run: exit ${{ steps.audit.outputs.code || 1 }}

@@ -1,0 +1,10 @@
+node_modules
+dist
+server/dist
+aspect-results
+test-results
+playwright-report
+.aspect
+.git
+.github
+*.log

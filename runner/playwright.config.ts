@@ -8,7 +8,7 @@ import { VARIANTS, stressScreens } from "./stress";
 // find and record what breaks).
 
 export type Mode = "test" | "audit" | "stress";
-export type Options = Filter & { url: string; mode?: Mode; visible?: string[]; inside?: string[]; out?: string };
+export type Options = Filter & { url: string; mode?: Mode; visible?: string[]; inside?: string[]; out?: string; auth?: string };
 const FIXTURE = "http://localhost:5190/fixture/vault/";
 const opts: Options = JSON.parse(process.env.ASPECT_OPTIONS ?? JSON.stringify({ url: FIXTURE }));
 const mode: Mode = opts.mode ?? "test";
@@ -35,6 +35,8 @@ function project(g: Geometry, variant = "normal") {
       viewport: g.page,
       screen: g.screen,
       userAgent: userAgent(g.browser, g.device.platform),
+      // A sign-in saved by `aspect login`: every screen starts signed in.
+      ...(opts.auth ? { storageState: opts.auth } : {}),
       // Firefox in Playwright has no mobile mode: it gets the size and user agent only.
       ...(touch ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : { deviceScaleFactor: 1 }),
     },

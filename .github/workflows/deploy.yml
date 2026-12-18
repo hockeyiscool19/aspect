@@ -1,0 +1,99 @@
+# Deploy the hosted Aspect (Cloud Run service `aspect`, served at eisensoftware.web.app/aspect by the platform's
+# Hosting rewrite; registry app `aspect` in hockeyiscool19/api-gateway).
+#
+#   plan        → are the GCP_* variables set (this repo admitted to the Workload Identity pool)?
+#   check       → ci.yml
+#   production  → build once, tag sha-<12> (+ main), push, gcloud run deploy by sha-<12> as aspect-run@ (which can
+#                 only read and write gs://<platform bucket>/aspect/), smoke /aspect/health
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-aspect
+  cancel-in-progress: false
+
+env:
+  SERVICE: aspect
+  AR_REPO: aspect
+  REGION: us-central1
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.gate.outputs.enabled }}
+    steps:
+      - id: gate
+        env:
+          WIF: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          SA: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          PROJECT: ${{ vars.GCP_PROJECT }}
+        run: |
+          if [[ -n "$WIF" && -n "$SA" && -n "$PROJECT" ]]; then echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "::notice::GCP_* repository variables are not set: deploy skipped"; fi
+
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  production:
+    needs: [plan, check]
+    if: needs.plan.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+      - name: Build and push
+        id: image
+        env:
+          IMAGE: ${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT }}/${{ env.AR_REPO }}/${{ env.SERVICE }}
+        run: |
+          sha12="${GITHUB_SHA:0:12}"
+          version="0.1.0+sha.${sha12}"
+          docker build -t "$IMAGE:sha-$sha12" -t "$IMAGE:main" \
+            --build-arg IMAGE_REVISION="$GITHUB_SHA" --build-arg IMAGE_VERSION="$version" --build-arg IMAGE_CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)" .
+          docker push "$IMAGE:sha-$sha12"
+          docker push "$IMAGE:main"
+          echo "tag=sha-$sha12" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Deploy
+        id: deploy
+        env:
+          IMAGE: ${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT }}/${{ env.AR_REPO }}/${{ env.SERVICE }}
+          TAG: ${{ steps.image.outputs.tag }}
+          VERSION: ${{ steps.image.outputs.version }}
+          PROJECT: ${{ vars.GCP_PROJECT }}
+          BUCKET: ${{ vars.ASPECT_BUCKET }}
+        run: |
+          gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" \
+            --image "$IMAGE:$TAG" --port 8080 --allow-unauthenticated \
+            --service-account "aspect-run@${PROJECT}.iam.gserviceaccount.com" \
+            --execution-environment gen2 --cpu 2 --memory 4Gi --timeout 300 \
+            --min-instances 0 --max-instances 3 --concurrency 8 \
+            --update-env-vars "APP_VERSION=${VERSION},APP_COMMIT=${GITHUB_SHA},APP_DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ),APP_ID=aspect,ASPECT_BASE=/aspect,ASPECT_BUCKET=${BUCKET}" \
+            --quiet
+          echo "url=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.url)')" >> "$GITHUB_OUTPUT"
+      - name: Smoke test
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          VERSION: ${{ steps.image.outputs.version }}
+        run: |
+          body="$(curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$URL/aspect/health")"; echo "$body"
+          jq -e --arg v "$VERSION" '.status == "ok" and .app == "aspect" and .version == $v' <<< "$body" > /dev/null
+          curl -fsS -o /dev/null "$URL/aspect/"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/aspect/api/frameable?url=http%3A%2F%2F169.254.169.254%2F")
+          [ "$code" = 400 ] || { echo "the guard let a metadata address through ($code)"; exit 1; }

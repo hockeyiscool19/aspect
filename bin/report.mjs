@@ -4,6 +4,7 @@
 
 import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { suggestFix } from "./fixes.mjs";
 
 const RANK = { high: 0, medium: 1, low: 2 };
 const ISSUE = {
@@ -39,7 +40,14 @@ function where(screens, stress) {
   }).join(", ");
 }
 
-export function buildReport(dir, { url, kind }) {
+/** Read a baseline: a report.json, or a folder holding one. Null when there is none. */
+export function readBaseline(p) {
+  if (!p) return null;
+  const file = existsSync(path.join(p, "report.json")) ? path.join(p, "report.json") : p;
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+}
+
+export function buildReport(dir, { url, kind, baseline = null }) {
   const rawDir = path.join(dir, "raw");
   const screens = existsSync(rawDir)
     ? readdirSync(rawDir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(rawDir, f), "utf8")))
@@ -50,7 +58,7 @@ export function buildReport(dir, { url, kind }) {
   for (const s of screens) {
     s.findings.forEach((f, i) => {
       const id = `${f.issue}|${f.component}`;
-      const g = groups.get(id) ?? { id, issue: f.issue, title: ISSUE[f.issue] ?? f.issue, severity: f.severity, component: f.component, labels: new Set(), screens: new Map() };
+      const g = groups.get(id) ?? { id, issue: f.issue, title: ISSUE[f.issue] ?? f.issue, severity: f.severity, component: f.component, selector: f.selector ?? "", styles: f.styles ?? {}, fix: suggestFix(f), labels: new Set(), screens: new Map() };
       if (RANK[f.severity] < RANK[g.severity]) g.severity = f.severity;
       if (f.label) g.labels.add(f.label);
       const sk = `${s.key}~${s.variant}`;
@@ -65,12 +73,29 @@ export function buildReport(dir, { url, kind }) {
     .map((g) => ({ ...g, where: where(g.screens, kind === "stress"), count: g.screens.reduce((n, s) => n + s.marks.length, 0) }))
     .sort((a, b) => RANK[a.severity] - RANK[b.severity] || b.screens.length - a.screens.length || a.component.localeCompare(b.component));
 
+  // Against a baseline (the same audit of main, or of the page before a fix): each finding is new or still
+  // there, and what the baseline had that is gone now is fixed.
+  let compared = null;
+  if (baseline) {
+    const before = new Set(baseline.findings.map((f) => f.id));
+    const now = new Set(findings.map((f) => f.id));
+    for (const f of findings) f.status = before.has(f.id) ? "unchanged" : "new";
+    compared = {
+      at: baseline.at,
+      url: baseline.url,
+      fixed: baseline.findings.filter((f) => !now.has(f.id)).map((f) => ({ id: f.id, title: f.title, severity: f.severity, component: f.component, where: f.where })),
+      new: findings.filter((f) => f.status === "new").length,
+      unchanged: findings.filter((f) => f.status === "unchanged").length,
+    };
+  }
+
   const report = {
     kind,
     url,
     at: new Date().toISOString(),
     screens: screens.map((s) => ({ key: s.key, variant: s.variant, label: s.label, kind: s.kind, orientation: s.orientation, page: s.page, source: s.source, shot: s.shot, docHeight: s.docHeight, findings: s.findings })),
     findings,
+    baseline: compared,
   };
   writeFileSync(path.join(dir, "report.json"), JSON.stringify(report, null, 1));
   writeFileSync(path.join(dir, "report.md"), markdown(report));
@@ -86,14 +111,25 @@ function markdown(r) {
     `${r.at.slice(0, 16).replace("T", " ")} UTC · ${r.screens.length} screens · ${r.findings.length} problems (${n.high} high, ${n.medium} medium, ${n.low} low)`,
     "",
   ];
+  if (r.baseline) {
+    lines.push(`Against ${r.baseline.url} at ${r.baseline.at.slice(0, 16).replace("T", " ")} UTC: ${r.baseline.new} new, ${r.baseline.unchanged} still there, ${r.baseline.fixed.length} fixed.`, "");
+    if (r.baseline.fixed.length) {
+      lines.push("Fixed:", "");
+      for (const f of r.baseline.fixed) lines.push(`- ${f.severity} · ${f.title}: \`${f.component}\``);
+      lines.push("");
+    }
+  }
   if (!r.findings.length) return [...lines, "No problems found.", ""].join("\n");
-  lines.push("| # | Severity | Problem | Component | Screens | Where |", "|---|---|---|---|---|---|");
-  r.findings.forEach((f, i) => lines.push(`| ${i + 1} | ${f.severity} | ${f.title} | \`${f.component}\` | ${f.screens.length} of ${r.screens.length} | ${f.where} |`));
+  const st = (f) => (f.status === "new" ? "**new**" : f.status === "unchanged" ? "still there" : "");
+  lines.push(`| # | Severity | Problem | Component | Screens | Where |${r.baseline ? " Status |" : ""}`, `|---|---|---|---|---|---|${r.baseline ? "---|" : ""}`);
+  r.findings.forEach((f, i) => lines.push(`| ${i + 1} | ${f.severity} | ${f.title} | \`${f.component}\` | ${f.screens.length} of ${r.screens.length} | ${f.where} |${r.baseline ? ` ${st(f)} |` : ""}`));
   lines.push("");
   r.findings.forEach((f, i) => {
     lines.push(`## ${i + 1}. ${f.title}: \`${f.component}\``, "");
     if (f.labels.length) lines.push(`Elements: ${f.labels.map((l) => `“${l}”`).join(", ")}`, "");
     lines.push(`${f.screens[0].detail}`, "", `On ${f.screens.length} of ${r.screens.length} screens: ${f.where}.`, "");
+    if (f.selector) lines.push(`Selector: \`${f.selector}\``, "");
+    if (f.fix?.css) lines.push("Suggested fix:", "", "```css", f.fix.css, "```", "", f.fix.why, "");
     for (const s of f.screens.slice(0, 8)) lines.push(`- ${s.label}${s.variant === "normal" ? "" : ` (${VARIANT[s.variant] ?? s.variant})`}, page ${s.page.width}×${s.page.height}: [screenshot](${s.shot}), marked ${s.marks.join(", ")}`);
     if (f.screens.length > 8) lines.push(`- and ${f.screens.length - 8} more`);
     lines.push("");
@@ -108,7 +144,8 @@ export function summary(r, dir) {
   const comps = new Set(r.findings.map((f) => f.component)).size;
   out.push(`\naspect ${r.kind}: ${r.url}`);
   out.push(`${r.screens.length} screens · ${r.findings.length} problem${r.findings.length === 1 ? "" : "s"}${r.findings.length ? ` in ${comps} component${comps === 1 ? "" : "s"}` : ""}\n`);
-  for (const f of r.findings.slice(0, 20)) out.push(`  ${sev[f.severity]}  ${f.title}: ${f.component}\n          ${f.screens.length}/${r.screens.length} screens · ${f.where}`);
+  if (r.baseline) out.push(`against the baseline: ${r.baseline.new} new, ${r.baseline.unchanged} still there, ${r.baseline.fixed.length} fixed\n`);
+  for (const f of r.findings.slice(0, 20)) out.push(`  ${sev[f.severity]}  ${f.title}: ${f.component}${f.status === "new" ? "  [new]" : ""}\n          ${f.screens.length}/${r.screens.length} screens · ${f.where}`);
   if (r.findings.length > 20) out.push(`  … and ${r.findings.length - 20} more`);
   out.push(`\nReport: ${path.join(dir, "report.md")}`);
   return out.join("\n");
