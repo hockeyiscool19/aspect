@@ -50,7 +50,9 @@ npm run build -- --base /aspect/
 ```
 
 This writes the viewer and the sample pages to `dist/`, ready for any static host at that path (leave `--base`
-out for the root of a site). It is live at https://eisensoftware.web.app/aspect/. A hosted viewer can only frame
+out for the root of a site). It is live at https://suikasoftware.com/aspect/ and https://eisensoftware.web.app/aspect/.
+`npm run deploy:suika` builds `main` and publishes it to suikasoftware.com (it needs ssh access to the
+`fde-lite.exe.xyz` VM; see [scripts/deploy-suika.sh](scripts/deploy-suika.sh)). A hosted viewer can only frame
 pages that allow it (no `X-Frame-Options` or `frame-ancestors` against it); audits still run on your machine.
 
 ## Check from the command line
