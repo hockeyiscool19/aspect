@@ -14,7 +14,9 @@ export type Issue =
   | "sticky-cover" // a fixed or sticky bar takes a large share of a short screen
   | "first-screen"; // a --visible element isn't fully on the first screen
 export type Box = { x: number; y: number; w: number; h: number };
-export type Finding = { issue: Issue; severity: Severity; component: string; element: string; label: string; box: Box; detail: string };
+/** The computed styles that usually explain a layout problem, on the element and its parent (non-default values only). */
+export type Styles = Record<string, string>;
+export type Finding = { issue: Issue; severity: Severity; component: string; element: string; label: string; box: Box; detail: string; selector: string; styles: Styles; viewport: number };
 
 /** Find layout problems on the page as it is now (scrolled to the top). */
 export function detectInPage(opts: { visible: string[]; touch: boolean }): Finding[] {
@@ -96,8 +98,37 @@ export function detectInPage(opts: { visible: string[]; touch: boolean }): Findi
     }
     return false;
   };
-  const add = (el: Element, f: Omit<Finding, "component" | "element" | "label">) => {
-    out.push({ ...f, component: component(el), element: describe(el), label: label(el) });
+  /** A selector that finds exactly this element: an id where one is unique, else tags and :nth-of-type up to one. */
+  const selectorOf = (el: Element) => {
+    if (el === document.documentElement) return "html";
+    const parts: string[] = [];
+    for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement) {
+      if (e.id && /^[A-Za-z][\w-]*$/.test(e.id) && document.querySelectorAll(`#${e.id}`).length === 1) { parts.unshift(`#${e.id}`); break; }
+      let part = e.tagName.toLowerCase();
+      const same = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e!.tagName) : [];
+      if (same.length > 1) part += `:nth-of-type(${same.indexOf(e) + 1})`;
+      parts.unshift(part);
+      if (e === document.body) break;
+    }
+    return parts.join(" > ");
+  };
+  const STYLE_PROPS = ["display", "position", "width", "min-width", "max-width", "height", "flex-grow", "flex-shrink", "flex-basis", "white-space", "overflow-x", "overflow-wrap", "text-overflow", "font-size", "box-sizing", "padding-left", "padding-right", "margin-left", "margin-right", "grid-template-columns", "left", "right", "top", "transform"];
+  const PARENT_PROPS = ["display", "position", "flex-wrap", "flex-direction", "gap", "grid-template-columns", "overflow-x", "width", "max-width"];
+  const DEFAULTS: Record<string, string[]> = { position: ["static"], "min-width": ["auto", "0px"], "max-width": ["none"], "flex-grow": ["0"], "flex-shrink": ["1"], "flex-basis": ["auto"], "white-space": ["normal"], "overflow-x": ["visible"], "overflow-wrap": ["normal"], "text-overflow": ["clip"], "box-sizing": ["content-box"], "grid-template-columns": ["none"], "flex-wrap": ["nowrap"], "flex-direction": ["row"], gap: ["normal", "0px", "normal normal"], left: ["auto"], right: ["auto"], top: ["auto"], transform: ["none"], "padding-left": ["0px"], "padding-right": ["0px"], "margin-left": ["0px"], "margin-right": ["0px"] };
+  const stylesOf = (el: Element): Styles => {
+    const pick = (e: Element, props: string[], prefix: string, o: Styles) => {
+      const cs = getComputedStyle(e);
+      for (const k of props) {
+        const v = cs.getPropertyValue(k);
+        if (v && !(DEFAULTS[k] ?? []).includes(v)) o[prefix + k] = v.length > 80 ? `${v.slice(0, 80)}…` : v;
+      }
+      return o;
+    };
+    const o = pick(el, STYLE_PROPS, "", {});
+    return el.parentElement && el !== document.documentElement ? pick(el.parentElement, PARENT_PROPS, "parent ", o) : o;
+  };
+  const add = (el: Element, f: Omit<Finding, "component" | "element" | "label" | "selector" | "styles" | "viewport">) => {
+    out.push({ ...f, component: component(el), element: describe(el), label: label(el), selector: selectorOf(el), styles: stylesOf(el), viewport: vw });
     owners.push(el);
   };
   const interactive = new Set(document.querySelectorAll(INTERACTIVE));
@@ -105,7 +136,7 @@ export function detectInPage(opts: { visible: string[]; touch: boolean }): Findi
   // 1. The page scrolls sideways.
   const sw = document.documentElement.scrollWidth;
   if (sw > vw + 1) {
-    out.push({ issue: "sideways-scroll", severity: "high", component: "page", element: "html", label: "", box: { x: 0, y: 0, w: sw, h: vh }, detail: `The page is ${sw}px wide on a ${vw}px screen, so it scrolls sideways.` });
+    out.push({ issue: "sideways-scroll", severity: "high", component: "page", element: "html", label: "", box: { x: 0, y: 0, w: sw, h: vh }, detail: `The page is ${sw}px wide on a ${vw}px screen, so it scrolls sideways.`, selector: "html", styles: {}, viewport: vw });
     owners.push(document.documentElement);
   }
 
@@ -252,7 +283,7 @@ export function detectInPage(opts: { visible: string[]; touch: boolean }): Findi
     const el = document.querySelector(sel);
     const r = el && shown(el);
     if (!el || !r) {
-      out.push({ issue: "first-screen", severity: "high", component: sel, element: sel, label: sel, box: { x: 0, y: 0, w: 0, h: 0 }, detail: `${sel} isn't on the page, or isn't visible.` });
+      out.push({ issue: "first-screen", severity: "high", component: sel, element: sel, label: sel, box: { x: 0, y: 0, w: 0, h: 0 }, detail: `${sel} isn't on the page, or isn't visible.`, selector: sel, styles: {}, viewport: vw });
       owners.push(document.documentElement);
     } else if (r.top < 0 || r.bottom > vh - 8 || r.left < 0 || r.right > vw) {
       add(el, { issue: "first-screen", severity: "high", box: box(r), detail: `It ends at ${Math.round(r.bottom)}px, but the first screen is ${vh}px tall (8px margin).` });

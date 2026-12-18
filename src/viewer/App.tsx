@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Input, Segmented } from "antd";
 import { BROWSERS, DEVICES, KINDS, available, browserById, geometry, type BrowserId, type Geometry, type Kind, type Orientation } from "../matrix";
 import { Frame, frameBox } from "./Frame";
+import { AuditButton, shotSrc, useFrameable, useHosted } from "./Hosted";
 import { FindingsPanel, ShotBody, ShotViewer, countsByKey, sameUrl, useReport, type Report, type Screen } from "./Findings";
 
 // The viewer: one URL, every screen. Pick any browsers (each draws its own bars and leaves its own
@@ -65,7 +66,7 @@ function useWindowSize() {
 
 /** Full-screen view of one frame on a dark canvas, like a design tool's presentation view: the device
  * centred at the largest size that fits (never above its real size), ←/→ for the other frames, Esc to close. */
-function Expanded({ list, index, src, onIndex, onClose, report, screens }: { list: Geometry[]; index: number; src: string; onIndex: (i: number) => void; onClose: () => void; report: Report | null; screens: Map<string, Screen> }) {
+function Expanded({ list, index, src, onIndex, onClose, report, screens, shots }: { list: Geometry[]; index: number; src: string; onIndex: (i: number) => void; onClose: () => void; report: Report | null; screens: Map<string, Screen>; shots: boolean }) {
   const g = list[index];
   const audit = screens.get(keyOf(g));
   const [tab, setTab] = useState<"live" | "audit">("live");
@@ -120,7 +121,7 @@ function Expanded({ list, index, src, onIndex, onClose, report, screens }: { lis
       </header>
       {showAudit ? <ShotBody report={report} s={audit} /> : (
         <div className="ex-stage" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-          <Frame key={keyOf(g)} g={g} src={src} scale={scale} />
+          <Frame key={keyOf(g)} g={g} src={src} scale={scale} shot={shots ? shotSrc(src, g.device.id, g.browser, g.orientation) : undefined} />
         </div>
       )}
     </div>
@@ -150,6 +151,10 @@ export function App() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [shot, setShot] = useState<string | null>(null);
   const report = useReport(s.report);
+  const hosted = useHosted();
+  const frameable = useFrameable(s.url, !!hosted);
+  // The page refuses to be framed: draw each frame as the hosted runner's screenshot of its first screen.
+  const shots = frameable?.frameable === false;
   const forThisPage = report && report.kind === "audit" && sameUrl(report.url, s.url) ? report : null;
   const counts = useMemo(() => countsByKey(forThisPage), [forThisPage]);
   const screens = useMemo(() => new Map((forThisPage?.screens ?? []).filter((x) => x.variant === "normal").map((x) => [x.key, x])), [forThisPage]);
@@ -211,6 +216,10 @@ export function App() {
               options={[{ label: "Small", value: 0.75 }, { label: "Medium", value: 1 }, { label: "Large", value: 1.5 }]} />
           </div>
         </div>
+        {hosted ? (
+          <AuditButton url={s.url} kinds={s.kinds} browsers={s.browsers} orientation={s.orientation} onDone={(id) => set({ report: id })} />
+        ) : null}
+        {shots ? <p className="run-note">This page doesn't allow framing ({frameable?.reason}), so the frames show screenshots of its first screen, taken in real browsers.</p> : null}
       </header>
 
       {report ? (
@@ -237,7 +246,7 @@ export function App() {
                     return (
                       <div className="dev-one" key={b}>
                         <div className={`dev-shot${c ? ` has-issues is-${c.worst}` : ""}`}>
-                          <Frame g={g} src={s.url} scale={BASE_SCALE[d.kind] * s.zoom * (big ? 2 : 1)} />
+                          <Frame g={g} src={s.url} scale={BASE_SCALE[d.kind] * s.zoom * (big ? 2 : 1)} shot={shots ? shotSrc(s.url, d.id, b, o) : undefined} />
                           <div className="dev-tools">
                             <button type="button" className="dev-tool" onClick={() => toggleBig(k)} aria-pressed={big} aria-label={`${big ? "Shrink" : "Enlarge"} ${label(g)}`} title={big ? "Back to normal size" : "Enlarge (2×)"}>
                               <Svg d={big ? ICON.shrink : ICON.enlarge} />
@@ -268,7 +277,7 @@ export function App() {
           </div>
         </section>
       ))}
-      {exIndex >= 0 ? <Expanded list={shown} index={exIndex} src={s.url} report={forThisPage} screens={screens} onIndex={(i) => setExpanded(keyOf(shown[i]))} onClose={() => setExpanded(null)} /> : null}
+      {exIndex >= 0 ? <Expanded list={shown} index={exIndex} src={s.url} report={forThisPage} screens={screens} shots={shots} onIndex={(i) => setExpanded(keyOf(shown[i]))} onClose={() => setExpanded(null)} /> : null}
       {shot && report ? <ShotViewer report={report} screenKey={shot} onKey={setShot} onClose={() => setShot(null)} /> : null}
       <footer className="foot">
         Page sizes come from a real measurement, a Playwright device profile, or typical bar heights (marked est.; hover a size for its source).

@@ -9,8 +9,9 @@ type Box = { x: number; y: number; w: number; h: number };
 export type ScreenFinding = { issue: string; severity: Severity; component: string; element: string; label: string; box: Box; detail: string };
 export type Screen = { key: string; variant: string; label: string; kind: string; orientation: string; page: { width: number; height: number }; source: string; shot: string; docHeight: number; findings: ScreenFinding[] };
 type On = { key: string; variant: string; label: string; page: { width: number; height: number }; shot: string; marks: number[]; detail: string };
-export type Finding = { id: string; issue: string; title: string; severity: Severity; component: string; labels: string[]; where: string; count: number; screens: On[] };
-export type Report = { kind: "audit" | "stress"; url: string; at: string; screens: Screen[]; findings: Finding[]; dir: string };
+export type Finding = { id: string; issue: string; title: string; severity: Severity; component: string; labels: string[]; where: string; count: number; screens: On[]; selector?: string; fix?: { css: string; why: string }; status?: "new" | "unchanged" };
+type Fixed = { id: string; title: string; severity: Severity; component: string; where: string };
+export type Report = { kind: "audit" | "stress"; url: string; at: string; screens: Screen[]; findings: Finding[]; dir: string; baseline?: { at: string; url: string; fixed: Fixed[]; new: number; unchanged: number } | null };
 
 const VARIANT: Record<string, string> = { normal: "", "long-text": "longer text", "big-text": "bigger text", rtl: "right to left" };
 export const sameUrl = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
@@ -75,6 +76,16 @@ export function FindingsPanel({ report, url, onLoad, onEnlarge, onlyIssues, setO
       {!matches ? (
         <p className="fx-note">This report is for <code>{report.url}</code>. <button type="button" className="fx-link" onClick={() => onLoad(report.url)}>Load that page</button></p>
       ) : null}
+      {report.baseline ? (
+        <div className="fx-base">
+          <p className="fx-note">Against the run of {new Date(report.baseline.at).toLocaleString()}: <b>{report.baseline.new} new</b> · {report.baseline.unchanged} still there · {report.baseline.fixed.length} fixed</p>
+          {report.baseline.fixed.length ? (
+            <ul className="fx-fixed">
+              {report.baseline.fixed.map((f) => <li key={f.id}><span className="fx-status is-fixed">fixed</span> {f.title}: <code>{f.component}</code></li>)}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
       {open && report.findings.length ? (
         <ol className="fx-list">
           {report.findings.map((f) => (
@@ -83,10 +94,18 @@ export function FindingsPanel({ report, url, onLoad, onEnlarge, onlyIssues, setO
                 <span className={`fx-sev is-${f.severity}`}>{f.severity}</span>
                 <b className="fx-title">{f.title}</b>
                 <code className="fx-comp" title={f.component}>{f.component}</code>
+                {f.status ? <span className={`fx-status is-${f.status}`}>{f.status === "new" ? "new" : "still there"}</span> : null}
               </div>
               {f.labels.length ? <p className="fx-labels">{f.labels.map((l) => `“${l}”`).join(", ")}</p> : null}
               <p className="fx-detail">{f.screens[0].detail}</p>
               <p className="fx-where">On {f.screens.length} of {report.screens.length}: {f.where}</p>
+              {f.fix?.css ? (
+                <details className="fx-fix">
+                  <summary>Suggested fix</summary>
+                  <pre><code>{f.fix.css}</code></pre>
+                  <p>{f.fix.why}</p>
+                </details>
+              ) : null}
               <div className="fx-screens">
                 {(all.has(f.id) ? f.screens : f.screens.slice(0, 8)).map((s) => (
                   <button key={`${s.key}~${s.variant}`} type="button" className="fx-screen" onClick={() => onShot(`${s.key}~${s.variant}`)} title="See the marked screenshot">

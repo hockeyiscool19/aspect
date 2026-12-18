@@ -1,0 +1,52 @@
+# Typecheck, then the fixture on every phone in all three engines (Linux: real WebKit for iPhone and iPad), the
+# audit on the fixture (nothing medium or worse), the detector's before fixture (it must still find the high
+# problems), and the server and Action build. Called by deploy.yml too.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps webkit chromium firefox
+      - run: npm run typecheck
+      - run: npm run build -- --base /aspect/
+      - run: npm run build:server
+      - name: Start the viewer (serves the fixtures)
+        run: |
+          nohup node node_modules/vite/bin/vite.js --port 5190 --strictPort > vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:5190/fixture/vault/ && exit 0; sleep 1; done; cat vite.log; exit 1
+      - run: npm run test:self
+      - run: npm run test:audit
+      - name: The before fixture still finds the high problems
+        run: |
+          node bin/aspect.mjs audit http://localhost:5190/fixture/vault-before/ --kinds phone --orientation both --out aspect-results/before || true
+          node -e '
+            const r = require("./aspect-results/before/report.json");
+            const need = ["overlap", "sideways-scroll", "off-screen"];
+            const high = new Set(r.findings.filter((f) => f.severity === "high").map((f) => f.issue));
+            const missing = need.filter((i) => !high.has(i));
+            console.log("high:", [...high].join(", "));
+            if (missing.length) { console.error("missing:", missing.join(", ")); process.exit(1); }
+          '
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: aspect-results
+          path: aspect-results
+          retention-days: 7

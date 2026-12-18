@@ -50,8 +50,25 @@ npm run build -- --base /aspect/
 ```
 
 This writes the viewer and the sample pages to `dist/`, ready for any static host at that path (leave `--base`
-out for the root of a site). It is live at https://eisensoftware.web.app/aspect/. A hosted viewer can only frame
-pages that allow it (no `X-Frame-Options` or `frame-ancestors` against it); audits still run on your machine.
+out for the root of a site).
+
+The full hosted Aspect is a container (`Dockerfile`, `server/`): the viewer plus a runner with real WebKit,
+Chromium and Firefox on Linux. It is live at https://eisensoftware.web.app/aspect/ (Cloud Run service `aspect`,
+deployed by `.github/workflows/deploy.yml`). There the viewer also:
+
+- runs an audit on the server (**Audit these screens**), so no install is needed;
+- draws pages that refuse to be framed (`X-Frame-Options`, `frame-ancestors`) as screenshots of their first
+  screen, taken in the real engines;
+- takes measurements: open `/aspect/?measure` on a phone or tablet to send what its browser really leaves for
+  the page (see [How much to trust a page size](#how-much-to-trust-a-page-size)).
+
+The runner loads only public http(s) addresses: it refuses loopback, private networks and the cloud metadata
+server, for the page and for every request the page makes (`server/guard.ts`). For local and private pages,
+run Aspect on your own machine.
+
+```bash
+npm run build -- --base /aspect/ && npm run build:server && npm run serve   # http://localhost:8080/aspect/
+```
 
 ## Check from the command line
 
@@ -102,6 +119,56 @@ a coloured ring and a problem count that opens its marked screenshot. **Enlarge 
 screens at 2×, **Only screens with problems** hides the rest, and an expanded frame switches between
 **Live** and **Audit**. `--fail-on high|medium|low` exits 1 for CI.
 
+Every problem comes with its CSS selector, the computed styles behind it and a suggested fix (in
+`report.md`, `report.json` and the viewer), so a person or an agent can go straight to the rule to change.
+
+### Before and after
+
+```bash
+npm run aspect -- audit http://localhost:3000/ --out aspect-results/main          # before the change
+npm run aspect -- audit http://localhost:3000/ --baseline aspect-results/main     # after
+```
+
+`--baseline` marks each problem **new** or **still there** and lists what got **fixed**, in the summary,
+`report.md` and the viewer. With `--new-only`, `--fail-on` counts only new problems.
+
+### Signed-in pages
+
+```bash
+npm run aspect -- login https://app.example.com/        # sign in once in a real browser window
+npm run aspect -- audit https://app.example.com/settings --auth .aspect/auth.json
+```
+
+`login` saves the session's cookies and storage to `.aspect/auth.json` (gitignored); `--auth` starts every
+screen signed in. The file holds live session tokens: keep it out of git and delete it when done.
+
+### Real WebKit from any machine
+
+```bash
+npm run aspect -- audit https://example.com/ --remote https://eisensoftware.web.app/aspect
+```
+
+`--remote` runs the audit on a hosted Aspect (Linux, where Playwright's WebKit is the real engine for iPhone
+and iPad screens) and saves the report and screenshots here as a local run would, so `--baseline` and
+`--open` work the same. Public pages only.
+
+### In pull requests
+
+`action.yml` is a GitHub Action. On `main` it saves the audit as the baseline; on a pull request it compares
+with that baseline, comments with what the change newly breaks (selectors and fixes included) and what it
+fixed, and fails only on new problems:
+
+```yaml
+- uses: hockeyiscool19/aspect@main
+  with:
+    start: npm run preview -- --port 4173
+    url: http://localhost:4173/
+    kinds: phone,tablet
+    fail-on: medium
+```
+
+It needs `permissions: { contents: read, pull-requests: write, actions: read }`. See the top of `action.yml`.
+
 ```bash
 npm run aspect -- stress http://localhost:3000/ --open
 ```
@@ -121,7 +188,9 @@ npm run aspect -- audit --kinds phone --orientation both --open
 
 Every page size says where it came from:
 
-1. **Measured** on a real device.
+1. **Measured** on real devices: people open `/aspect/?measure` on their phones, and once at least three
+   measurements of a device × browser × orientation agree within 4px, `node scripts/apply-measurements.mjs`
+   writes their median to `src/matrix/measured.json`, which wins over everything below, landscape included.
 2. **Profile:** from a Playwright device profile.
 3. **est.:** worked out from typical bar heights in `src/matrix/geometry.ts`. All landscape sizes, Samsung
    Internet, Firefox, Edge and every computer are estimates.
@@ -138,6 +207,14 @@ For the last word, check on the real thing; SETUP.md lists how on Mac and Window
 ## For agents
 
 [AGENTS.md](AGENTS.md) holds the rules for coding agents; Claude Code also reads [CLAUDE.md](CLAUDE.md).
+
+`aspect mcp` is an MCP server (stdio) with three tools: `aspect_audit`, `aspect_stress` and `aspect_list`.
+An audit returns each problem with its selector, computed styles, suggested fix and screenshot path:
+
+```bash
+claude mcp add aspect -- node /path/to/aspect/bin/aspect.mjs mcp
+```
+
 Three skills in `.claude/skills/`:
 
 - [aspect-ui-audit](.claude/skills/aspect-ui-audit/SKILL.md): run the audit, check its findings, report
@@ -152,8 +229,12 @@ Three skills in `.claude/skills/`:
 - `src/viewer/`: the viewer.
 - `runner/`: the Playwright config, the first-screen spec, the audit spec and its detector
   (`detect.ts`), and the stress screens and variants.
-- `bin/report.mjs`: gathers each screen's findings into the audit or stress report.
-- `bin/aspect.mjs`: the CLI.
+- `bin/report.mjs`: gathers each screen's findings into the audit or stress report, with the baseline
+  comparison; `bin/fixes.mjs` suggests the CSS fix for each.
+- `bin/aspect.mjs`: the CLI; `bin/login.mjs` (`aspect login`), `bin/remote.mjs` (`--remote`), `bin/mcp.mjs`
+  (`aspect mcp`), `bin/comment.mjs` (the pull request comment).
+- `server/`: the hosted runner (viewer, audit API, screenshots, measurements, the address guard); `Dockerfile`.
+- `action.yml`: the GitHub Action.
 - `fixture/`: static pages to test against.
 - `scripts/snapshot.mjs`: freezes a live page into a fixture.
 

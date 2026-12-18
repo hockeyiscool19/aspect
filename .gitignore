@@ -6,3 +6,6 @@ playwright-report/
 .DS_Store
 Thumbs.db
 *.log
+# saved sign-ins (aspect login): session cookies, never committed
+.aspect/
+server/dist/

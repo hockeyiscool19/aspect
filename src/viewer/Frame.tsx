@@ -65,7 +65,8 @@ export function frameBox(g: Geometry) {
   return { radius, bezel, width: g.screen.width + bezel * 2, height: g.screen.height + bezel * 2 };
 }
 
-export function Frame({ g, src, scale }: { g: Geometry; src: string; scale: number }) {
+/** `shot`: draw a server screenshot of the first screen instead of the live page (for pages that refuse to be framed). */
+export function Frame({ g, src, scale, shot }: { g: Geometry; src: string; scale: number; shot?: string }) {
   const { device: d, screen, page } = g;
   const mobile = d.kind !== "computer";
   const host = src.replace(/^https?:\/\//, "").replace(/[/#?].*$/, "");
@@ -76,12 +77,16 @@ export function Frame({ g, src, scale }: { g: Geometry; src: string; scale: numb
       <div className="fr-inner" style={{ width: screen.width, height: screen.height, borderRadius: radius, transform: `scale(${scale})`, left: bezel * scale, top: bezel * scale }}>
         {g.top.map((b, i) => <BarView key={`t${i}`} bar={b} g={g} host={host} />)}
         <div className="fr-page" style={{ width: page.width, height: page.height }}>
-          <iframe
-            title={`${d.name}, ${browserById(g.browser).name}, ${g.orientation}: ${host}`}
-            src={src}
-            loading="lazy"
-            style={{ width: page.width + (mobile ? SCROLLBAR : 0), height: page.height }}
-          />
+          {shot ? (
+            <img className="fr-shot" src={shot} alt={`First screen of ${host} on ${d.name}, ${browserById(g.browser).name}, ${g.orientation}`} loading="lazy" width={page.width} />
+          ) : (
+            <iframe
+              title={`${d.name}, ${browserById(g.browser).name}, ${g.orientation}: ${host}`}
+              src={src}
+              loading="lazy"
+              style={{ width: page.width + (mobile ? SCROLLBAR : 0), height: page.height }}
+            />
+          )}
         </div>
         {g.bottom.map((b, i) => <BarView key={`b${i}`} bar={b} g={g} host={host} />)}
       </div>
